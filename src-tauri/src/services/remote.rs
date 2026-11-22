@@ -94,6 +94,7 @@ pub enum RemoteAction {
     Config,
     /// Moves the file to the server's .trash/.
     Delete,
+    Search,
 }
 
 #[tauri::command]
@@ -103,11 +104,13 @@ pub async fn remote_request(
     path: Option<String>,
     content: Option<String>,
     revision: Option<String>,
+    query: Option<String>,
+    limit: Option<u32>,
 ) -> Result<Value, AppError> {
     // Bind every operation to the connection displayed when the document was opened.
     let base_url = bound_connection(&base_url)?;
     tauri::async_runtime::spawn_blocking(move || {
-        request(&base_url, action, path, content, revision)
+        request(&base_url, action, path, content, revision, query, limit)
     })
     .await
     .map_err(|e| error("remoteTask", e.to_string()))?
@@ -369,25 +372,55 @@ fn connection(base_url: &str) -> Result<(Client, String, Url), AppError> {
     Ok((client, token, base))
 }
 
+fn build_request_url(
+    base: &Url,
+    action: &RemoteAction,
+    path: Option<&str>,
+    query: Option<&str>,
+    limit: Option<u32>,
+) -> Result<Url, AppError> {
+    let route = match action {
+        RemoteAction::List => "v1/files",
+        RemoteAction::Config => "v1/config",
+        RemoteAction::Search => "v1/search",
+        RemoteAction::Read | RemoteAction::Write | RemoteAction::Delete => "v1/file",
+    };
+    let mut url = base
+        .join(route)
+        .map_err(|e| error("remoteConfig", e.to_string()))?;
+    match action {
+        RemoteAction::Search => {
+            let trimmed = query
+                .map(str::trim)
+                .filter(|q| !q.is_empty())
+                .ok_or_else(|| error("invalidQuery", "请输入搜索关键词。"))?;
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("q", trimmed);
+            if let Some(limit) = limit.filter(|&l| l > 0) {
+                pairs.append_pair("limit", &limit.to_string());
+            }
+        }
+        _ => {
+            if let Some(path) = path {
+                url.query_pairs_mut().append_pair("path", path);
+            }
+        }
+    }
+    Ok(url)
+}
+
 fn request(
     base_url: &str,
     action: RemoteAction,
     path: Option<String>,
     content: Option<String>,
     revision: Option<String>,
+    query: Option<String>,
+    limit: Option<u32>,
 ) -> Result<Value, AppError> {
     let (client, token, base) = connection(base_url)?;
-    let route = match action {
-        RemoteAction::List => "v1/files",
-        RemoteAction::Config => "v1/config",
-        RemoteAction::Read | RemoteAction::Write | RemoteAction::Delete => "v1/file",
-    };
-    let mut url = base
-        .join(route)
-        .map_err(|e| error("remoteConfig", e.to_string()))?;
-    if let Some(path) = path {
-        url.query_pairs_mut().append_pair("path", &path);
-    }
+    let is_search = matches!(action, RemoteAction::Search);
+    let url = build_request_url(&base, &action, path.as_deref(), query.as_deref(), limit)?;
     let builder = match action {
         RemoteAction::Write => {
             let content = content.ok_or_else(|| error("remoteRequest", "缺少笔记内容。"))?;
@@ -414,10 +447,12 @@ fn request(
         _ => client.get(url),
     };
     let response = builder.bearer_auth(token).send().map_err(|_| {
-        error(
-            "remoteNetwork",
-            "无法连接服务器或请求超时。草稿仍保留；若保存响应丢失，可重试保存。",
-        )
+        let message = if is_search {
+            "无法连接服务器或搜索请求超时，请检查网络后重试。"
+        } else {
+            "无法连接服务器或请求超时。草稿仍保留；若保存响应丢失，可重试保存。"
+        };
+        error("remoteNetwork", message)
     })?;
     let status = response.status();
     let body = bounded_body(response, 16 * 1024 * 1024)?;
@@ -582,6 +617,49 @@ mod tests {
         for headers in ["HTTP/1.1 200 OK", "HTTP/1.1 200 OK\r\nContent-Length: 5"] {
             let response = http_response(headers, b"12345");
             assert_eq!(bounded_body(response, 4).unwrap_err().code, "tooLarge");
+        }
+    }
+
+    #[test]
+    fn search_urls_encode_query_and_limit() {
+        let base = Url::parse("https://notes.example/sub/").unwrap();
+        let url = build_request_url(
+            &base,
+            &RemoteAction::Search,
+            None,
+            Some("  日记 09&a=1  "),
+            Some(50),
+        )
+        .unwrap();
+        assert_eq!(url.path(), "/sub/v1/search");
+        assert_eq!(
+            url.query_pairs()
+                .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("q".to_string(), "日记 09&a=1".to_string()),
+                ("limit".to_string(), "50".to_string()),
+            ]
+        );
+
+        let no_limit =
+            build_request_url(&base, &RemoteAction::Search, None, Some("todo"), None).unwrap();
+        assert_eq!(
+            no_limit.as_str(),
+            "https://notes.example/sub/v1/search?q=todo"
+        );
+
+        let zero_limit =
+            build_request_url(&base, &RemoteAction::Search, None, Some("todo"), Some(0)).unwrap();
+        assert_eq!(
+            zero_limit.as_str(),
+            "https://notes.example/sub/v1/search?q=todo"
+        );
+
+        for empty in [None, Some(""), Some("   \t\n  ")] {
+            let err =
+                build_request_url(&base, &RemoteAction::Search, None, empty, Some(50)).unwrap_err();
+            assert_eq!(err.code, "invalidQuery");
         }
     }
 }

@@ -29,19 +29,42 @@ export interface RemoteListing {
   truncated: boolean;
 }
 
-// Older servers return plain paths or RFC 3339 times; a malformed entry must not break the list.
-function toFileEntry(item: unknown): RemoteFileEntry | null {
-  if (typeof item === "string") return { path: item, modified: 0 };
-  if (!item || typeof item !== "object") return null;
-  const { path, modified } = item as { path?: unknown; modified?: unknown };
-  if (typeof path !== "string" || !path) return null;
+export interface RemoteSearchHit {
+  path: string;
+  /** Modification time in Unix seconds. */
+  modified: number;
+  /** 1-based best matching line number, or 0 if only the path matched. */
+  line: number;
+  snippet: string;
+  matchCount: number;
+}
+
+export interface RemoteSearchResponse {
+  results: RemoteSearchHit[];
+  truncated: boolean;
+}
+
+function parseModifiedSeconds(modified: unknown): number {
   const seconds =
     typeof modified === "number"
       ? modified
       : typeof modified === "string"
         ? Date.parse(modified) / 1000
         : 0;
-  return { path, modified: Number.isFinite(seconds) ? seconds : 0 };
+  return Number.isFinite(seconds) ? seconds : 0;
+}
+
+function toNonNegativeInt(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
+}
+
+// Older servers return plain paths or RFC 3339 times; a malformed entry must not break the list.
+function toFileEntry(item: unknown): RemoteFileEntry | null {
+  if (typeof item === "string") return { path: item, modified: 0 };
+  if (!item || typeof item !== "object") return null;
+  const { path, modified } = item as { path?: unknown; modified?: unknown };
+  if (typeof path !== "string" || !path) return null;
+  return { path, modified: parseModifiedSeconds(modified) };
 }
 
 export function parseRemoteListing(raw: unknown): RemoteListing {
@@ -54,8 +77,45 @@ export function parseRemoteListing(raw: unknown): RemoteListing {
   };
 }
 
+function toSearchHit(item: unknown): RemoteSearchHit | null {
+  if (!item || typeof item !== "object") return null;
+  const { path, modified, line, snippet, matchCount } = item as {
+    path?: unknown;
+    modified?: unknown;
+    line?: unknown;
+    snippet?: unknown;
+    matchCount?: unknown;
+  };
+  if (typeof path !== "string" || !path) return null;
+  return {
+    path,
+    modified: parseModifiedSeconds(modified),
+    line: toNonNegativeInt(line),
+    snippet: typeof snippet === "string" ? snippet : "",
+    matchCount: toNonNegativeInt(matchCount),
+  };
+}
+
+export function parseRemoteSearchResponse(raw: unknown): RemoteSearchResponse {
+  const { results, truncated } = (raw ?? {}) as { results?: unknown; truncated?: unknown };
+  return {
+    results: Array.isArray(results)
+      ? results.map(toSearchHit).filter((hit): hit is RemoteSearchHit => hit !== null)
+      : [],
+    truncated: truncated === true,
+  };
+}
+
 export const listRemoteFiles = async (baseUrl: string): Promise<RemoteListing> =>
   parseRemoteListing(await invoke<unknown>("remote_request", { baseUrl, action: "list" }));
+export const searchRemoteFiles = async (
+  baseUrl: string,
+  query: string,
+  limit = 50,
+): Promise<RemoteSearchResponse> =>
+  parseRemoteSearchResponse(
+    await invoke<unknown>("remote_request", { baseUrl, action: "search", query, limit }),
+  );
 export const readRemoteFile = (baseUrl: string, path: string) =>
   invoke<RemoteDocument>("remote_request", { baseUrl, action: "read", path });
 export interface ServerConfig {

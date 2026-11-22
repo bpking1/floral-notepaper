@@ -213,7 +213,21 @@
       "remote": "远程"
     },
     "search": {
-      "placeholder": "搜索路径，如：日记 09"
+      "placeholder": "搜索路径，如：日记 09",
+      "contentPlaceholder": "搜索笔记全文内容…",
+      "modeLabel": "搜索模式",
+      "modePath": "路径",
+      "modeContent": "全文",
+      "contentHint": "输入关键词搜索远程笔记正文",
+      "contentSubHint": "支持空格分词匹配路径或正文内容",
+      "searching": "正在搜索全文…",
+      "searchingShort": "搜索中…",
+      "contentCount": "共命中 {{count}} 篇笔记",
+      "contentTruncated": "匹配笔记较多，仅展示最近修改的前 {{count}} 篇",
+      "contentNoResults": "没有找到包含该关键词的笔记",
+      "matchCount": "命中 {{count}} 处",
+      "retry": "重试",
+      "switchToPath": "切回路径搜索"
     },
     "imageCopied": "图片已复制",
     "openInNewWindow": "在新窗口中打开",

@@ -213,7 +213,21 @@
       "remote": "遠端"
     },
     "search": {
-      "placeholder": "搜尋路徑，如：日記 09"
+      "placeholder": "搜尋路徑，如：日記 09",
+      "contentPlaceholder": "搜尋筆記全文內容…",
+      "modeLabel": "搜尋模式",
+      "modePath": "路徑",
+      "modeContent": "全文",
+      "contentHint": "輸入關鍵字搜尋遠端筆記內文",
+      "contentSubHint": "支援空格分詞比對路徑或內文",
+      "searching": "正在搜尋全文…",
+      "searchingShort": "搜尋中…",
+      "contentCount": "共符合 {{count}} 篇筆記",
+      "contentTruncated": "符合的筆記較多，僅顯示最近修改的前 {{count}} 篇",
+      "contentNoResults": "找不到包含該關鍵字的筆記",
+      "matchCount": "符合 {{count}} 處",
+      "retry": "重試",
+      "switchToPath": "切回路徑搜尋"
     },
     "imageCopied": "圖片已複製",
     "openInNewWindow": "在新視窗中打開",

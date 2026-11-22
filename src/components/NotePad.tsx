@@ -30,6 +30,8 @@ import { InboxSendButton, useInboxSend } from "../features/remote/useInboxSend";
 import { TitleTargetHint } from "../features/remote/TitleTargetHint";
 import { useRemoteNote } from "../features/remote/useRemoteNote";
 import { OpenPanelWithRemote } from "../features/remote/RemoteOpenPanel";
+import { findMatchRange, scrollTextareaToOffset } from "../features/remote/remoteSearch";
+import type { RemoteOpenTarget } from "../features/remote/remoteSearch";
 import { useRemoteTileContent } from "../features/remote/remoteImages";
 import { useTileImageCopy } from "../features/remote/useTileImageCopy";
 import {
@@ -150,8 +152,10 @@ export function NotePad({
     resolveTileColor("system", normalizeTileColor(initialTileColor)),
   );
   const [isExiting, setIsExiting] = useState(false);
+  const [revealTick, setRevealTick] = useState(0);
   const titleRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
+  const pendingOpenTargetRef = useRef<RemoteOpenTarget | null>(null);
   const tileDragIntentRef = useRef<{ x: number; y: number } | null>(null);
   const windowLabelRef = useRef("");
   const statusRef = useRef<NotePadStatus>("empty");
@@ -325,6 +329,7 @@ export function NotePad({
       isStandby.current = false;
       dormantRef.current = false;
       hasEnteredOnce.current = true;
+      pendingOpenTargetRef.current = null;
       setEditingNoteId(null);
       setTitle("");
       setContent("");
@@ -580,15 +585,36 @@ export function NotePad({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const handleOpenNote = async (noteId: string) => {
+  const handleOpenNote = async (noteId: string, target?: RemoteOpenTarget) => {
     try {
       const note = await getNote(noteId);
+      pendingOpenTargetRef.current = target ?? null;
       applyNote(note);
+      if (target) setRevealTick((tick) => tick + 1);
       await switchSurfaceMode("pad");
     } catch (error) {
       showToast(getErrorMessage(error));
     }
   };
+
+  useEffect(() => {
+    if (revealTick === 0 || mode !== "new") return undefined;
+    const target = pendingOpenTargetRef.current;
+    pendingOpenTargetRef.current = null;
+    if (!target) return undefined;
+
+    const range = findMatchRange(contentValueRef.current, target);
+    if (!range) return undefined;
+
+    const rafId = requestAnimationFrame(() => {
+      const textarea = contentRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(range.start, range.end);
+      scrollTextareaToOffset(textarea, range.start);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [revealTick, mode]);
 
   const handlePin = async () => {
     try {
@@ -613,6 +639,7 @@ export function NotePad({
 
     // 回收进窗口池：窗口只是被隐藏，立刻清空编辑器状态并进入休眠，
     // 避免上一篇笔记全文和笔记列表驻留在隐藏窗口的内存里
+    pendingOpenTargetRef.current = null;
     dormantRef.current = true;
     void recycleCurrentNotepad()
       .then(() => {
@@ -724,6 +751,7 @@ export function NotePad({
   };
 
   const resetDraft = () => {
+    pendingOpenTargetRef.current = null;
     setEditingNoteId(null);
     setTitle("");
     setContent("");
@@ -941,7 +969,7 @@ export function NotePad({
             ) : (
               <OpenPanelWithRemote
                 notes={notes}
-                onOpenNote={(noteId) => void handleOpenNote(noteId)}
+                onOpenNote={(noteId, target) => void handleOpenNote(noteId, target)}
               />
             )}
           </>

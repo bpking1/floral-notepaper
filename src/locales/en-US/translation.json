@@ -213,7 +213,21 @@
       "remote": "Remote"
     },
     "search": {
-      "placeholder": "Search paths, e.g. diary 09"
+      "placeholder": "Search paths, e.g. diary 09",
+      "contentPlaceholder": "Search full note content…",
+      "modeLabel": "Search mode",
+      "modePath": "Path",
+      "modeContent": "Full text",
+      "contentHint": "Enter keywords to search remote note bodies",
+      "contentSubHint": "Supports space-separated terms matching path or content",
+      "searching": "Searching notes…",
+      "searchingShort": "Searching…",
+      "contentCount": "{{count}} matching notes",
+      "contentTruncated": "Too many matches; showing the {{count}} most recently modified",
+      "contentNoResults": "No notes contain that query",
+      "matchCount": "{{count}} matches",
+      "retry": "Retry",
+      "switchToPath": "Switch to path search"
     },
     "imageCopied": "Image copied",
     "openInNewWindow": "Open in new window",
