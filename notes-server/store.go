@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 )
 
+const softwareFile = "software.txt"
 const maxFileSize = 2 << 20
 
 var (
@@ -55,8 +56,20 @@ type document struct {
 
 func version(data []byte) string { return fmt.Sprintf(`"%x"`, sha256.Sum256(data)) }
 
+func markdownPath(name string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return ext == ".md" || ext == ".markdown"
+}
+
 func (s *store) validate(name string) error {
-	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || (strings.ToLower(path.Ext(name)) != ".md" && strings.ToLower(path.Ext(name)) != ".markdown") {
+	if !markdownPath(name) {
+		return errPath
+	}
+	return s.validateText(name)
+}
+
+func (s *store) validateText(name string) error {
+	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || (name != softwareFile && !markdownPath(name)) {
 		return errPath
 	}
 	parts := strings.Split(name, "/")
@@ -79,7 +92,14 @@ func (s *store) validate(name string) error {
 }
 
 func (s *store) read(name string) (document, error) {
-	if err := s.validate(name); err != nil {
+	if !markdownPath(name) {
+		return document{}, errPath
+	}
+	return s.readText(name)
+}
+
+func (s *store) readText(name string) (document, error) {
+	if err := s.validateText(name); err != nil {
 		return document{}, err
 	}
 	f, err := s.root.Open(name)
@@ -183,6 +203,13 @@ func lockDirectory(ctx context.Context, dir *os.Root) (func(), error) {
 }
 
 func (s *store) write(ctx context.Context, name string, data []byte, expected string, create bool) (string, error) {
+	if !markdownPath(name) {
+		return "", errPath
+	}
+	return s.writeText(ctx, name, data, expected, create)
+}
+
+func (s *store) writeText(ctx context.Context, name string, data []byte, expected string, create bool) (string, error) {
 	if len(data) > maxFileSize {
 		return "", errLarge
 	}
@@ -200,7 +227,7 @@ func (s *store) write(ctx context.Context, name string, data []byte, expected st
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	old, err := s.read(name)
+	old, err := s.readText(name)
 	exists := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
@@ -250,7 +277,7 @@ func (s *store) write(ctx context.Context, name string, data []byte, expected st
 	if closeErr != nil {
 		return "", closeErr
 	}
-	latest, latestErr := s.read(name)
+	latest, latestErr := s.readText(name)
 	if (exists && (latestErr != nil || latest.Revision != old.Revision)) || (!exists && !errors.Is(latestErr, fs.ErrNotExist)) {
 		return "", errConflict
 	}

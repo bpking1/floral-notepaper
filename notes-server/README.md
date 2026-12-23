@@ -39,19 +39,19 @@ notes.example.com {
 
 私有网络可设置 `NOTES_BIND` 为对应监听地址。HTTP 会明文传输 Token 和笔记，仅用于本机或可信私有网络；公网使用 HTTPS。容器默认只发布到服务器回环地址。
 
-| 配置                  | 说明                                                              |
-| --------------------- | ----------------------------------------------------------------- |
-| `NOTES_ROOT`          | 现有 Markdown 笔记库目录，必填                                    |
-| `NOTES_TOKEN`         | 至少 6 字符的访问令牌                                             |
-| `NOTES_TOKEN_FILE`    | 从文件读取令牌，与 `NOTES_TOKEN` 二选一                           |
-| `NOTES_BIND`          | 默认 `127.0.0.1:8789`                                             |
-| `NOTES_INBOX`         | 追加目标，默认 `Chat.md`                                          |
-| `NOTES_NEW_DIR`       | 有标题的便笺默认放到的目录，如 `notes`；默认空，即笔记库根目录    |
-| `NOTES_ATTACHMENTS`            | 图片目录，默认 `media`                                                            |
-| `NOTES_PUBLIC_IMAGES`          | `true` 时读取图片无需 Token，磁贴才能显示远程图片；仅限可信局域网                 |
-| `NOTES_IMAGE_CLEANUP_INTERVAL` | 孤儿图片自动清理周期，默认 `24h`；设为 `0` 或 `off` 可关闭                        |
-| `NOTES_IMAGE_CLEANUP_MIN_AGE`  | 未引用图片移入 `.trash/` 前的宽限期，默认 `168h`（7 天，也支持 `7d` 写法）        |
-| `TZ`                           | 追加记录使用的时区，如 `Asia/Shanghai`                                            |
+| 配置                           | 说明                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------- |
+| `NOTES_ROOT`                   | 现有 Markdown 笔记库目录，必填                                             |
+| `NOTES_TOKEN`                  | 至少 6 字符的访问令牌                                                      |
+| `NOTES_TOKEN_FILE`             | 从文件读取令牌，与 `NOTES_TOKEN` 二选一                                    |
+| `NOTES_BIND`                   | 默认 `127.0.0.1:8789`                                                      |
+| `NOTES_INBOX`                  | 追加目标，默认 `Chat.md`                                                   |
+| `NOTES_NEW_DIR`                | 有标题的便笺默认放到的目录，如 `notes`；默认空，即笔记库根目录             |
+| `NOTES_ATTACHMENTS`            | 图片目录，默认 `media`                                                     |
+| `NOTES_PUBLIC_IMAGES`          | `true` 时读取图片无需 Token，磁贴才能显示远程图片；仅限可信局域网          |
+| `NOTES_IMAGE_CLEANUP_INTERVAL` | 孤儿图片自动清理周期，默认 `24h`；设为 `0` 或 `off` 可关闭                 |
+| `NOTES_IMAGE_CLEANUP_MIN_AGE`  | 未引用图片移入 `.trash/` 前的宽限期，默认 `168h`（7 天，也支持 `7d` 写法） |
+| `TZ`                           | 追加记录使用的时区，如 `Asia/Shanghai`                                     |
 
 ## 桌面端使用
 
@@ -105,7 +105,7 @@ API 地址可以带反向代理前缀，例如 `https://example.com/notes/`；�
 | `POST /v1/append`                               | 正文 `{ "id": "…", "title": "…", "text": "…", "path": "可选，如 notes/read/test.md" }`；无 `path` 追加到 Inbox，有则新建或追加到该笔记，返回 `{ "path": "Chat.md", "revision": "…" }` |
 | `GET /v1/files`                                 | `{ "files": [{ "path": "日记/今天.md", "modified": 1790000000 }], "truncated": false }`                                                                                               |
 | `GET /v1/search?q=关键词&limit=50`              | 全库全文搜索（匹配路径与 UTF-8 正文，忽略 `.trash` 等隐藏目录），返回 `{ "results": [{ "path", "modified", "line", "snippet", "matchCount" }], "truncated": false }`                  |
-| `GET /v1/file?path=Inbox.md`                    | `{ "content": "…", "revision": "\"sha256…\"" }`，同时返回 `ETag`；带 `If-None-Match` 且内容未变时返回 `304`（空响应体）                                                                 |
+| `GET /v1/file?path=Inbox.md`                    | `{ "content": "…", "revision": "\"sha256…\"" }`，同时返回 `ETag`；带 `If-None-Match` 且内容未变时返回 `304`（空响应体）                                                               |
 | `PUT /v1/file?path=Inbox.md`                    | 正文为原始 UTF-8 Markdown，返回 `{ "revision": "\"sha256…\"" }`                                                                                                                       |
 | `DELETE /v1/file?path=日记/今天.md`             | 移到 `.trash/日记/今天.md`，返回 `{ "trashedTo": "…" }`；可带 `If-Match`，文件已变化则 `412`                                                                                          |
 | `POST /v1/images?note=日记/今天.md&name=图.png` | 正文为原始图片字节，返回 `{ "path": "media/图.png", "markdownPath": "../media/图.png" }`；`name` 可省略                                                                               |
@@ -117,6 +117,21 @@ API 地址可以带反向代理前缀，例如 `https://example.com/notes/`；�
 
 图片上传无需版本条件头，正文不是 multipart；图片上传与读取均要求同样的 Bearer Token。图片路径使用笔记库内的相对路径，查询参数需 URL 编码。内容无效或格式不支持返回 `415`，超过大小或像素限制返回 `413`，非法路径返回 `400`。上传响应和安全重试均返回 `200`。图片地址不包含 Token，客户端通过已认证请求获取图片后显示。
 
+## Windows 软件清单同步
+
+客户端可将清单地址设为 `https://notes.example.com/v1/software.txt`。接口使用现有的 Bearer Token，只读写 `NOTES_ROOT/software.txt`，不接收自定义文件路径。该 Token 同时有笔记库权限，请单独保存在客户端凭据存储中。清单不会出现在笔记列表或全文搜索中。
+
+| 操作     | 请求                                         | 响应                                                       |
+| -------- | -------------------------------------------- | ---------------------------------------------------------- |
+| 下载     | `GET /v1/software.txt`                       | `200` 返回原始 UTF-8 文本和 `ETag`，未创建时返回 `404`     |
+| 检查更新 | GET 带上次的 `If-None-Match: "<版本>"`       | 未变化时返回 `304` 和空正文                                |
+| 首次创建 | `PUT /v1/software.txt` 带 `If-None-Match: *` | `200` 返回新的 `ETag` 和 JSON 版本对象                     |
+| 保存修改 | PUT 带上次读取时的 `If-Match: "<版本>"`      | 成功响应同创建。发生冲突时返回 `412`，缺少条件头返回 `428` |
+
+PUT 正文是完整的纯文本（最大 2 MiB），无需 JSON 包装。服务保留原始换行、注释和空行，不解析或执行清单。写入内容与现有文件完全相同时，重试视为成功。接口不支持 DELETE。
+
+客户端应按服务器地址保存上次同步时的 ETag。仅在本地没有未上传修改时自动替换文件。两端都有改动或收到 `412` 时先保留本地内容，再下载远端副本进行合并。网络错误或 `404` 不应清空本地文件。
+
 ## 保存与并发边界
 
 服务在笔记库根目录上使用 `flock` 协调 API 写入；内容版本用 SHA-256 表示。保存先写入同目录临时文件，执行 `fsync` 后原子替换，保留原文件权限位；新文件为 `0600`。不会向 Markdown 正文添加元数据，也不会创建索引或数据库。
@@ -125,7 +140,7 @@ API 地址可以带反向代理前缀，例如 `https://example.com/notes/`；�
 
 其他编辑器不遵守 API 锁：保存前会检查版本，并在替换前再次检查，但检查与替换之间仍有极短竞争窗口。nvim / 网页编辑器也可能在之后保存自己的旧副本。因此避免在多个编辑器中同时修改同一文件；切换编辑器前保存并重新读取。服务应使用服务器本地文件系统；文件所有者是运行服务的用户，替换不保留额外 ACL/xattr。
 
-路径访问使用 Go `os.Root` 限制在笔记库内，拒绝路径穿越、符号链接和非普通文件；文本接口仅允许 Markdown 文件，图片接口仅允许上述图片格式。服务不提供跨域访问许可、不记录笔记正文或 Token。目录不可同时用于存放不可信的设备文件或挂载点。
+路径访问使用 Go `os.Root` 限制在笔记库内，拒绝路径穿越、符号链接和非普通文件；笔记接口仅允许 Markdown 文件，软件清单接口仅允许根目录的 `software.txt`，图片接口仅允许上述图片格式。服务不提供跨域访问许可、不记录笔记正文或 Token。目录不可同时用于存放不可信的设备文件或挂载点。
 
 ## 验证
 

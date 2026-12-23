@@ -237,8 +237,15 @@ func handler(s *store, token string) http.Handler {
 		defer gz.Close()
 		jsonResponse(gzipResponseWriter{w, gz}, 200, res)
 	})
-	mux.HandleFunc("GET /v1/file", func(w http.ResponseWriter, r *http.Request) {
-		doc, err := s.read(r.URL.Query().Get("path"))
+	const softwareRoute = "/v1/" + softwareFile
+	getFile := func(w http.ResponseWriter, r *http.Request) {
+		var doc document
+		var err error
+		if r.URL.Path == softwareRoute {
+			doc, err = s.readText(softwareFile)
+		} else {
+			doc, err = s.read(r.URL.Query().Get("path"))
+		}
 		if err != nil {
 			storeError(w, err)
 			return
@@ -248,9 +255,14 @@ func handler(s *store, token string) http.Handler {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
+		if r.URL.Path == softwareRoute {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, doc.Content)
+			return
+		}
 		jsonResponse(w, 200, doc)
-	})
-	mux.HandleFunc("PUT /v1/file", func(w http.ResponseWriter, r *http.Request) {
+	}
+	putFile := func(w http.ResponseWriter, r *http.Request) {
 		expected, none := r.Header.Get("If-Match"), r.Header.Get("If-None-Match")
 		create := none == "*"
 		if (expected == "" && !create) || (expected != "" && none != "") || (none != "" && !create) {
@@ -262,14 +274,23 @@ func handler(s *store, token string) http.Handler {
 			apiError(w, 413, "tooLarge", "body exceeds 2 MiB or could not be read")
 			return
 		}
-		revision, err := s.write(r.Context(), r.URL.Query().Get("path"), data, expected, create)
+		var revision string
+		if r.URL.Path == softwareRoute {
+			revision, err = s.writeText(r.Context(), softwareFile, data, expected, create)
+		} else {
+			revision, err = s.write(r.Context(), r.URL.Query().Get("path"), data, expected, create)
+		}
 		if err != nil {
 			storeError(w, err)
 			return
 		}
 		w.Header().Set("ETag", revision)
 		jsonResponse(w, 200, map[string]string{"revision": revision})
-	})
+	}
+	mux.HandleFunc("GET /v1/file", getFile)
+	mux.HandleFunc("PUT /v1/file", putFile)
+	mux.HandleFunc("GET "+softwareRoute, getFile)
+	mux.HandleFunc("PUT "+softwareRoute, putFile)
 	mux.HandleFunc("DELETE /v1/file", func(w http.ResponseWriter, r *http.Request) {
 		trashedTo, err := s.trash(r.Context(), r.URL.Query().Get("path"), r.Header.Get("If-Match"))
 		if err != nil {
