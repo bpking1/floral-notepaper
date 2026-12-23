@@ -9,9 +9,11 @@ import (
 	"testing"
 )
 
-func TestSoftwareSync(t *testing.T) {
+func TestSoftwareSync(t *testing.T) { testManifestSync(t, softwareFile) }
+func TestDockerSync(t *testing.T)   { testManifestSync(t, dockerFile) }
+func testManifestSync(t *testing.T, file string) {
 	_, dir, h := fixture(t)
-	const route = "/v1/software.txt"
+	route := "/v1/" + file
 	const original = "# 常用工具\r\nReadest gh:readest/readest +阅读 | 备用\r\n"
 	const edited = original + "Git wg:Git.Git +开发\r\n"
 	request := func(method, target, body, match, none string, want int) *httptest.ResponseRecorder {
@@ -64,7 +66,7 @@ func TestSoftwareSync(t *testing.T) {
 	}
 	request("PUT", route, edited, rev, "", 200)
 	request("PUT", route, original, rev, "", 412)
-	if err := os.WriteFile(filepath.Join(dir, "software.txt"), []byte("external edit"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, file), []byte("external edit"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	request("PUT", route, original, next, "", 412)
@@ -73,25 +75,27 @@ func TestSoftwareSync(t *testing.T) {
 	}
 	request("DELETE", route, "", "", "", 405)
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
-		request(method, "/v1/file?path=software.txt", original, next, "", 400)
+		request(method, "/v1/file?path="+file, original, next, "", 400)
 	}
 	for _, target := range []string{"/v1/files", "/v1/search?q=external"} {
-		if w := request("GET", target, "", "", "", 200); strings.Contains(w.Body.String(), "software.txt") {
+		if w := request("GET", target, "", "", "", 200); strings.Contains(w.Body.String(), file) {
 			t.Fatalf("manifest leaked into %s", target)
 		}
 	}
 }
 
-func TestSoftwareSymlink(t *testing.T) {
+func TestSoftwareSymlink(t *testing.T) { testManifestSymlink(t, softwareFile) }
+func TestDockerSymlink(t *testing.T)   { testManifestSymlink(t, dockerFile) }
+func testManifestSymlink(t *testing.T, file string) {
 	_, dir, h := fixture(t)
 	if err := os.WriteFile(filepath.Join(dir, "note.md"), []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("note.md", filepath.Join(dir, "software.txt")); err != nil {
+	if err := os.Symlink("note.md", filepath.Join(dir, file)); err != nil {
 		t.Fatal(err)
 	}
 	for _, method := range []string{"GET", "PUT"} {
-		r := httptest.NewRequest(method, "/v1/software.txt", strings.NewReader("overwrite"))
+		r := httptest.NewRequest(method, "/v1/"+file, strings.NewReader("overwrite"))
 		r.Header.Set("Authorization", "Bearer "+testToken)
 		r.Header.Set("If-Match", version([]byte("keep")))
 		w := httptest.NewRecorder()

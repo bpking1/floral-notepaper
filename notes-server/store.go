@@ -22,6 +22,7 @@ import (
 )
 
 const softwareFile = "software.txt"
+const dockerFile = "docker.txt"
 const maxFileSize = 2 << 20
 
 var (
@@ -69,7 +70,7 @@ func (s *store) validate(name string) error {
 }
 
 func (s *store) validateText(name string) error {
-	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || (name != softwareFile && !markdownPath(name)) {
+	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || (name != softwareFile && name != dockerFile && !markdownPath(name)) {
 		return errPath
 	}
 	parts := strings.Split(name, "/")

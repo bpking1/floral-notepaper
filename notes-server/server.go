@@ -237,12 +237,16 @@ func handler(s *store, token string) http.Handler {
 		defer gz.Close()
 		jsonResponse(gzipResponseWriter{w, gz}, 200, res)
 	})
-	const softwareRoute = "/v1/" + softwareFile
+	manifests := map[string]string{
+		"/v1/" + softwareFile: softwareFile,
+		"/v1/" + dockerFile:   dockerFile,
+	}
 	getFile := func(w http.ResponseWriter, r *http.Request) {
 		var doc document
 		var err error
-		if r.URL.Path == softwareRoute {
-			doc, err = s.readText(softwareFile)
+		name, manifest := manifests[r.URL.Path]
+		if manifest {
+			doc, err = s.readText(name)
 		} else {
 			doc, err = s.read(r.URL.Query().Get("path"))
 		}
@@ -255,7 +259,7 @@ func handler(s *store, token string) http.Handler {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		if r.URL.Path == softwareRoute {
+		if manifest {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = io.WriteString(w, doc.Content)
 			return
@@ -275,8 +279,8 @@ func handler(s *store, token string) http.Handler {
 			return
 		}
 		var revision string
-		if r.URL.Path == softwareRoute {
-			revision, err = s.writeText(r.Context(), softwareFile, data, expected, create)
+		if name, ok := manifests[r.URL.Path]; ok {
+			revision, err = s.writeText(r.Context(), name, data, expected, create)
 		} else {
 			revision, err = s.write(r.Context(), r.URL.Query().Get("path"), data, expected, create)
 		}
@@ -289,8 +293,10 @@ func handler(s *store, token string) http.Handler {
 	}
 	mux.HandleFunc("GET /v1/file", getFile)
 	mux.HandleFunc("PUT /v1/file", putFile)
-	mux.HandleFunc("GET "+softwareRoute, getFile)
-	mux.HandleFunc("PUT "+softwareRoute, putFile)
+	for route := range manifests {
+		mux.HandleFunc("GET "+route, getFile)
+		mux.HandleFunc("PUT "+route, putFile)
+	}
 	mux.HandleFunc("DELETE /v1/file", func(w http.ResponseWriter, r *http.Request) {
 		trashedTo, err := s.trash(r.Context(), r.URL.Query().Get("path"), r.Header.Get("If-Match"))
 		if err != nil {
